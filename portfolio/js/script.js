@@ -11,32 +11,142 @@ const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)",
 ).matches;
 
+const portraitImage = document.querySelector(".profile-orbit .profile-photo img");
+const portraitFrame = document.querySelector(".profile-orbit .profile-photo");
+if (portraitImage && portraitFrame && !prefersReducedMotion && window.gsap) {
+  const orbit = portraitFrame.parentElement;
+  const rim = document.createElement("span");
+  rim.className = "portrait-rim";
+  rim.setAttribute("aria-hidden", "true");
+  orbit.append(rim);
+  // Each corner expands and contracts independently; the full cycle is seamless.
+  const morph = { phase: 0 };
+  const renderPortraitShape = () => {
+    const radius = (offset, frequency) =>
+      `${(50 + 10 * Math.sin(morph.phase * frequency + offset) +
+        2 * Math.sin(morph.phase * 3 - offset)).toFixed(3)}%`;
+    const horizontal = [0, 2.1, 4.2, 1.3].map((offset, index) =>
+      radius(offset, index % 2 === 0 ? 1 : 2),
+    );
+    const vertical = [3.2, 0.8, 2.7, 5.1].map((offset, index) =>
+      radius(offset, index % 2 === 0 ? 2 : 1),
+    );
+    orbit.style.setProperty(
+      "--portrait-shape",
+      `${horizontal.join(" ")} / ${vertical.join(" ")}`,
+    );
+  };
+  renderPortraitShape();
+  const portraitMotion = gsap.to(morph, {
+    phase: Math.PI * 2,
+    duration: 28,
+    ease: "none",
+    repeat: -1,
+    paused: true,
+    onUpdate: renderPortraitShape,
+  });
+  const entrance = gsap.timeline({ paused: true })
+    .fromTo(portraitImage, { "--portrait-scale": 1.14 }, {
+      "--portrait-scale": 1.05, duration: 1.6, ease: "power3.out",
+    })
+    .fromTo(rim, { opacity: 0, scale: 0.97 }, {
+      opacity: 1, scale: 1, duration: 1.2, ease: "power2.out",
+    }, 0.25)
+    .to(portraitImage, {
+      "--portrait-scale": 1.075, duration: 7, ease: "sine.inOut", repeat: -1, yoyo: true,
+    });
+  const rimMotion = gsap.fromTo(rim, { "--rim-angle": "0deg" }, {
+    "--rim-angle": "360deg", duration: 16, ease: "none", repeat: -1, paused: true,
+  });
+  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    portraitFrame.addEventListener("pointerenter", () => {
+      gsap.to(rimMotion, { timeScale: 1.65, duration: 0.65, overwrite: "auto" });
+    });
+    // Stay inside the extra image margin, including on small displays.
+    portraitFrame.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") return;
+      const bounds = portraitFrame.getBoundingClientRect();
+      const range = Math.min(4, bounds.width * 0.01);
+      const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+      const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+      gsap.to(portraitImage, {
+        "--portrait-x": `${x * range}px`,
+        "--portrait-y": `${y * range}px`,
+        duration: 0.8,
+        ease: "power3.out",
+        overwrite: "auto",
+      });
+    }, { passive: true });
+    portraitFrame.addEventListener("pointerleave", () => {
+      gsap.to(rimMotion, { timeScale: 1, duration: 1, overwrite: "auto" });
+      gsap.to(portraitImage, {
+        "--portrait-x": "0px",
+        "--portrait-y": "0px",
+        duration: 1.2,
+        ease: "power3.out",
+        overwrite: "auto",
+      });
+    });
+  }
+  let portraitVisible = false;
+  const updatePortraitMotion = () => {
+    portraitMotion.paused(!portraitVisible || document.hidden);
+    entrance.paused(!portraitVisible || document.hidden);
+    rimMotion.paused(!portraitVisible || document.hidden);
+  };
+  new IntersectionObserver(([entry]) => {
+    portraitVisible = entry.isIntersecting;
+    updatePortraitMotion();
+  }).observe(portraitFrame);
+  document.addEventListener("visibilitychange", updatePortraitMotion);
+}
+
+const sunIconSvg =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>';
+
+function updateThemeToggleLabels(isLight) {
+  const isEn = root.lang === "en";
+  themeToggles.forEach((toggle) => {
+    toggle.setAttribute(
+      "aria-label",
+      isEn
+        ? isLight
+          ? "Enable dark theme"
+          : "Enable light theme"
+        : isLight
+          ? "Activer le thème sombre"
+          : "Activer le thème clair",
+    );
+  });
+}
+
 function setTheme(theme) {
   root.dataset.theme = theme;
   localStorage.setItem("portfolio-theme", theme);
   const isLight = theme === "light";
   themeToggles.forEach((toggle) => {
     toggle.setAttribute("aria-pressed", String(isLight));
-    toggle.setAttribute(
-      "aria-label",
-      isLight ? "Activer le thème sombre" : "Activer le thème clair",
-    );
     toggle.classList.toggle("is-light", isLight);
     const icon = toggle.querySelector(".theme-icon");
-    if (icon) icon.textContent = isLight ? "☀" : "☾";
+    if (icon) {
+      if (isLight) {
+        icon.innerHTML = sunIconSvg;
+      } else {
+        icon.textContent = "☾";
+      }
+    }
   });
+  updateThemeToggleLabels(isLight);
 }
 
 const savedTheme = localStorage.getItem("portfolio-theme");
 const systemTheme = "dark";
 setTheme(savedTheme || systemTheme);
-themeToggles.forEach((toggle) => {
-  toggle.addEventListener("click", (e) => {
-    e.preventDefault();
-    const currentTheme = root.dataset.theme || "dark";
-    setTheme(currentTheme === "dark" ? "light" : "dark");
-  });
-});
+themeToggles.forEach((toggle) =>
+  toggle.addEventListener("click", () =>
+    setTheme(root.dataset.theme === "dark" ? "light" : "dark"),
+  ),
+);
 
 const translations = {
   Accueil: "Home",
@@ -90,7 +200,7 @@ const translations = {
   "Mon expertise": "My expertise",
   Mes: "My",
   compétences: "skills",
-  "Des outils modernes au service d’expériences numériques solides.":
+  "Des outils modernes au service d'expériences numériques solides.":
     "Modern tools serving robust digital experiences.",
   "Front-end": "Front-end",
   Outils: "Tools",
@@ -210,10 +320,50 @@ const translations = {
   Sujet: "Subject",
   "Votre message": "Your message",
   "Envoyer le message": "Send message",
-  "Get in touch": "Entrons en contact",
-  "Contact Me": "Contactez-moi",
-  "Talk to me": "Parlez-moi",
-  "Write me": "Écrivez-moi",
+  "Entrons en contact": "Get in touch",
+  "Contactez-moi": "Contact Me",
+  "Parlez-moi": "Talk to me",
+  "Écrivez-moi": "Write me",
+  "Aller au contenu": "Skip to content",
+  "RECHERCHE & STREAMING": "SEARCH & STREAMING",
+  "CLOUD & DEVOPS": "CLOUD & DEVOPS",
+  "DONNÉES & STOCKAGE": "DATA & STORAGE",
+  "FRONTEND & UI": "FRONTEND & UI",
+  "OUTILS DE DÉVELOPPEMENT": "DEVELOPER TOOLS",
+  "Plateforme écologique": "Eco platform",
+  "EcoTracker — Plateforme écologique intelligente":
+    "EcoTracker — Smart Ecological Platform",
+  "EcoTracker est une plateforme web interactive conçue pour aider les utilisateurs à suivre leur impact environnemental. Elle permet de consulter un EcoScore, analyser les habitudes quotidiennes, visualiser des statistiques écologiques et recevoir des recommandations personnalisées afin d’adopter un mode de vie plus durable.":
+    "EcoTracker is an interactive web platform designed to help users track their environmental impact. It lets users view an EcoScore, analyze daily habits, visualize ecological statistics and receive personalized recommendations to adopt a more sustainable lifestyle.",
+  "Voir le projet": "View project",
+  "Application web": "Web app",
+  "En cours": "In progress",
+  "Une plateforme en temps réel qui permet à des amis d’écouter la même musique en simultané, avec une lecture synchronisée, un chat en direct et des fonctionnalités interactives pour une expérience partagée.":
+    "A real-time platform that lets friends listen to the same music simultaneously, with synchronized playback, live chat and interactive features for a shared experience.",
+  "Projet en cours": "Ongoing project",
+  "Application mobile & web": "Mobile & web app",
+  "Gestion de la faculté de médecine": "Faculty of Medicine Management",
+  "Application mobile et site web pour la gestion d’une faculté de médecine. Les professeurs peuvent créer des devoirs et des annonces, tandis que les étudiants peuvent soumettre leurs travaux et accéder aux ressources éducatives. Ce projet facilite la communication entre les professeurs et les étudiants et améliore l’organisation académique.":
+    "Mobile app and website for managing a medical school. Professors can create assignments and announcements, while students can submit coursework and access educational resources. This project streamlines communication between faculty and students and improves academic organization.",
+  "Flow — Gestion d'équipe": "Flow — Team Management",
+  "Orbit — Landing page": "Orbit — Landing Page",
+  "Approfondissement de React : composants avancés, hooks personnalisés, gestion d’état et tests d’interfaces.":
+    "Deep dive into React: advanced components, custom hooks, state management and UI testing.",
+  "Expertise en IA générative sur OCI : modèles fondamentaux, LLM, prompt engineering et intégration cloud.":
+    "Expertise in generative AI on OCI: foundation models, LLMs, prompt engineering and cloud integration.",
+  "Certification développeur JavaScript approfondie représentant environ 300 heures de pratique, algorithmes et projets web.":
+    "Comprehensive JavaScript developer certification representing around 300 hours of practice, algorithms and web projects.",
+  "Maîtrise d’Oracle Autonomous Database, de l’administration automatisée et des architectures de données cloud.":
+    "Mastery of Oracle Autonomous Database, automated administration and cloud data architectures.",
+  "Fondamentaux d’Oracle Cloud Infrastructure : services cœur, sécurité, réseaux et gouvernance cloud.":
+    "Oracle Cloud Infrastructure fundamentals: core services, security, networking and cloud governance.",
+  "Fondamentaux de Java, programmation orientée objet, structures de contrôle et résolution algorithmique.":
+    "Java fundamentals, object-oriented programming, control structures and algorithmic problem solving.",
+  "Maîtrise des concepts Python avancés, de la programmation objet et du développement modulaire.":
+    "Mastery of advanced Python concepts, object-oriented programming and modular development.",
+  Projets: "Projects",
+  "Cherkani Yahya. Tous droits réservés.":
+    "Cherkani Yahya. All rights reserved.",
   Whatsapp: "WhatsApp",
   "Mon parcours certifié": "My certified journey",
   "Mes qualifications professionnelles": "My professional qualifications",
@@ -252,33 +402,140 @@ const placeholderTranslations = {
   "Parlez-moi brièvement de votre projet": "Tell me briefly about your project",
   "Bonjour Yahya, j'aimerais...": "Hello Yahya, I would like...",
 };
+const attrTranslations = {
+  "Portfolio de Cherkani Yahya, ingénieur en informatique.":
+    "Portfolio of Cherkani Yahya, software and full-stack developer.",
+  "Navigation principale": "Main navigation",
+  "Réseaux sociaux": "Social networks",
+  "Envoyer un email": "Send an email",
+  "Technologies principales": "Core technologies",
+  "Portrait de Cherkani Yahya": "Portrait of Cherkani Yahya",
+  "Découvrir la suite": "Discover more",
+  "Filtrer les projets": "Filter projects",
+  "Tableau de bord de la plateforme écologique EcoTracker":
+    "EcoTracker ecological platform dashboard",
+  "Technologies utilisées": "Technologies used",
+  "Ouvrir le projet EcoTracker dans un nouvel onglet":
+    "Open the EcoTracker project in a new tab",
+  "Voir le projet": "View project",
+  "Interface de synchronisation musicale en temps réel et discussion entre amis":
+    "Real-time music sync and friends chat interface",
+  "Écran de connexion de l’application de gestion de la faculté de médecine":
+    "Medical school management application login screen",
+  "Tableau de bord professionnel de gestion d’équipe Flow":
+    "Flow team management professional dashboard",
+  "Page d’accueil premium du restaurant méditerranéen Maïa":
+    "Maïa Mediterranean restaurant premium homepage",
+  "Landing page professionnelle de la plateforme SaaS Orbit":
+    "Orbit SaaS platform professional landing page",
+  "Certificat précédent": "Previous certificate",
+  "Certificat suivant": "Next certificate",
+  "Certificat Meta Advanced React": "Meta Advanced React Certificate",
+  "Vérifier la certification Meta Advanced React":
+    "Verify Meta Advanced React certification",
+  "Voir le certificat Meta Advanced React":
+    "View Meta Advanced React certificate",
+  "Certificat Oracle Cloud Infrastructure 2025 Certified Generative AI Professional":
+    "Oracle Cloud Infrastructure 2025 Certified Generative AI Professional Certificate",
+  "Vérifier la certification Oracle Cloud Infrastructure Generative AI Professional":
+    "Verify Oracle Cloud Infrastructure Generative AI Professional certification",
+  "Voir le certificat Oracle Cloud Infrastructure Generative AI Professional":
+    "View Oracle Cloud Infrastructure Generative AI Professional certificate",
+  "Certificat JavaScript Developer freeCodeCamp":
+    "freeCodeCamp JavaScript Developer Certificate",
+  "Vérifier la certification freeCodeCamp JavaScript Developer":
+    "Verify freeCodeCamp JavaScript Developer certification",
+  "Voir le certificat freeCodeCamp JavaScript Developer":
+    "View freeCodeCamp JavaScript Developer certificate",
+  "Certificat Oracle Autonomous Database Professional":
+    "Oracle Autonomous Database Professional Certificate",
+  "Vérifier la certification Oracle Autonomous Database Professional":
+    "Verify Oracle Autonomous Database Professional certification",
+  "Voir le certificat Oracle Autonomous Database Professional":
+    "View Oracle Autonomous Database Professional certificate",
+  "Certificat Introduction to Oracle Cloud Essentials":
+    "Introduction to Oracle Cloud Essentials Certificate",
+  "Vérifier la certification Introduction to Oracle Cloud Essentials":
+    "Verify Introduction to Oracle Cloud Essentials certification",
+  "Voir le certificat Introduction to Oracle Cloud Essentials":
+    "View Introduction to Oracle Cloud Essentials certificate",
+  "Certificat Java Programming for Beginners délivré par IBM":
+    "Java Programming for Beginners Certificate issued by IBM",
+  "Vérifier la certification Java Programming for Beginners":
+    "Verify Java Programming for Beginners certification",
+  "Voir le certificat Java Programming for Beginners":
+    "View Java Programming for Beginners certificate",
+  "Certificat JavaScript Essentials 2 délivré par Cisco":
+    "JavaScript Essentials 2 Certificate issued by Cisco",
+  "Vérifier le certificat JavaScript Essentials 2":
+    "Verify JavaScript Essentials 2 certificate",
+  "Voir le certificat JavaScript Essentials 2":
+    "View JavaScript Essentials 2 certificate",
+  "Certificat Python Essentials 2 délivré par Cisco":
+    "Python Essentials 2 Certificate issued by Cisco",
+  "Vérifier le certificat Python Essentials 2":
+    "Verify Python Essentials 2 certificate",
+  "Voir le certificat Python Essentials 2":
+    "View Python Essentials 2 certificate",
+  Fermer: "Close",
+  "Ouvrir le menu": "Open menu",
+  "Revenir en haut": "Back to top",
+};
 const translatableNodes = [];
+const translatableAttrs = [];
 function collectTranslations() {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
-    const key = node.nodeValue.trim();
-    if (key && translations[key])
-      translatableNodes.push({ node, fr: key, en: translations[key] });
+    const normalized = node.nodeValue.replace(/\s+/g, " ").trim();
+    if (normalized && translations[normalized]) {
+      translatableNodes.push({
+        node,
+        fr: normalized,
+        en: translations[normalized],
+        leading: /^\s/.test(node.nodeValue) ? " " : "",
+        trailing: /\s$/.test(node.nodeValue) ? " " : "",
+      });
+    }
   }
+  document
+    .querySelectorAll(
+      'meta[name="description"], [aria-label], [title], img[alt]',
+    )
+    .forEach((el) => {
+      ["content", "aria-label", "title", "alt"].forEach((attr) => {
+        if (!el.hasAttribute(attr)) return;
+        const val = (el.getAttribute(attr) || "").replace(/\s+/g, " ").trim();
+        if (val && attrTranslations[val]) {
+          translatableAttrs.push({
+            el,
+            attr,
+            fr: val,
+            en: attrTranslations[val],
+          });
+        }
+      });
+    });
 }
 function setLanguage(language) {
   root.lang = language;
+  const english = language === "en";
   translatableNodes.forEach((item) => {
-    item.node.nodeValue = item.node.nodeValue.replace(
-      item.node.nodeValue.trim(),
-      language === "en" ? item.en : item.fr,
-    );
+    item.node.nodeValue =
+      item.leading + (english ? item.en : item.fr) + item.trailing;
+  });
+  translatableAttrs.forEach((item) => {
+    item.el.setAttribute(item.attr, english ? item.en : item.fr);
   });
   document
     .querySelectorAll("input[placeholder], textarea[placeholder]")
     .forEach((field) => {
       const french = field.dataset.frPlaceholder || field.placeholder;
       field.dataset.frPlaceholder = french;
-      field.placeholder =
-        language === "en" ? placeholderTranslations[french] || french : french;
+      field.placeholder = english
+        ? placeholderTranslations[french] || french
+        : french;
     });
-  const english = language === "en";
   languageToggle.classList.toggle("is-english", english);
   languageToggle.setAttribute("aria-pressed", String(english));
   languageToggle.setAttribute(
@@ -288,6 +545,26 @@ function setLanguage(language) {
   languageToggle.querySelector(".language-code").textContent = english
     ? "En"
     : "Fr";
+  updateThemeToggleLabels(root.dataset.theme === "light");
+  if (menuToggle) {
+    const isOpen = navMenu.classList.contains("open");
+    menuToggle.setAttribute(
+      "aria-label",
+      english
+        ? isOpen
+          ? "Close menu"
+          : "Open menu"
+        : isOpen
+          ? "Fermer le menu"
+          : "Ouvrir le menu",
+    );
+  }
+  document.querySelectorAll(".certificate-dots span").forEach((dot, index) => {
+    dot.setAttribute(
+      "aria-label",
+      english ? `Certificate ${index + 1}` : `Certificat ${index + 1}`,
+    );
+  });
   localStorage.setItem("portfolio-language", language);
 }
 collectTranslations();
@@ -299,8 +576,11 @@ languageToggle.addEventListener("click", () =>
 function closeMenu() {
   navMenu.classList.remove("open");
   menuToggle.classList.remove("active");
+  menuToggle.setAttribute(
+    "aria-label",
+    root.lang === "en" ? "Open menu" : "Ouvrir le menu",
+  );
   menuToggle.setAttribute("aria-expanded", "false");
-  menuToggle.setAttribute("aria-label", "Ouvrir le menu");
   document.body.classList.remove("menu-open");
 }
 
@@ -310,7 +590,13 @@ menuToggle.addEventListener("click", () => {
   menuToggle.setAttribute("aria-expanded", String(open));
   menuToggle.setAttribute(
     "aria-label",
-    open ? "Fermer le menu" : "Ouvrir le menu",
+    root.lang === "en"
+      ? open
+        ? "Close menu"
+        : "Open menu"
+      : open
+        ? "Fermer le menu"
+        : "Ouvrir le menu",
   );
   document.body.classList.toggle("menu-open", open);
 });
@@ -563,7 +849,10 @@ certificateDotsContainer.replaceChildren(
     const dot = document.createElement("span");
     dot.setAttribute("role", "button");
     dot.setAttribute("tabindex", "0");
-    dot.setAttribute("aria-label", `Certificat ${index + 1}`);
+    dot.setAttribute(
+      "aria-label",
+      root.lang === "en" ? `Certificate ${index + 1}` : `Certificat ${index + 1}`,
+    );
     if (index === 0) dot.classList.add("active");
     dot.addEventListener("click", () => showCertificate(index));
     dot.addEventListener("keydown", (e) => {
@@ -631,14 +920,27 @@ const certificatesAllButton = document.querySelector(".certificates-all");
 const certificatesAllGrid = certificatesDialog.querySelector(
   ".certificates-all-grid",
 );
+let libraryLanguage = null;
 function populateCertificatesDialog() {
+  if (libraryLanguage === root.lang) return;
   const currentCards = [
     ...certificatesTrack.querySelectorAll(".certificate-card"),
   ];
   certificatesAllGrid.replaceChildren(
-    ...currentCards.map((card) => card.cloneNode(true)),
+    ...currentCards.map((card) => {
+      const copy = card.cloneNode(true);
+      copy.querySelectorAll("img").forEach((image) => { image.decoding = "async"; });
+      return copy;
+    }),
   );
+  libraryLanguage = root.lang;
 }
+const libraryObserver = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  populateCertificatesDialog();
+  libraryObserver.disconnect();
+}, { rootMargin: "250px" });
+libraryObserver.observe(certificatesAllButton);
 certificatesAllButton.addEventListener("click", () => {
   populateCertificatesDialog();
   certificatesDialog.showModal();
@@ -650,17 +952,63 @@ certificatesDialog.addEventListener("click", (event) => {
   if (event.target === certificatesDialog) certificatesDialog.close();
 });
 new MutationObserver(() => {
+  libraryLanguage = null;
   if (certificatesDialog.open) populateCertificatesDialog();
 }).observe(certificatesTrack, { childList: true });
 
 const glow = document.querySelector(".cursor-glow");
-if (!prefersReducedMotion && window.matchMedia("(pointer:fine)").matches) {
+const cursorTrail = document.querySelector(".cursor-trail");
+const cursorRing = document.querySelector(".cursor-trail-ring");
+const cursorDot = document.querySelector(".cursor-trail-dot");
+if (
+  cursorTrail &&
+  cursorRing &&
+  cursorDot &&
+  !prefersReducedMotion &&
+  window.matchMedia("(pointer: fine)").matches
+) {
+  let pointerX = -20;
+  let pointerY = -20;
+  let dotX = pointerX;
+  let dotY = pointerY;
+  let ringX = pointerX;
+  let ringY = pointerY;
+  let animationFrame = 0;
+
+  const animateCursorTrail = () => {
+    dotX += (pointerX - dotX) * 0.42;
+    dotY += (pointerY - dotY) * 0.42;
+    ringX += (pointerX - ringX) * 0.16;
+    ringY += (pointerY - ringY) * 0.16;
+    cursorDot.style.transform = `translate3d(${dotX}px, ${dotY}px, 0) translate(-50%, -50%)`;
+    cursorRing.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
+
+    if (
+      Math.abs(pointerX - dotX) + Math.abs(pointerY - dotY) > 0.2 ||
+      Math.abs(pointerX - ringX) + Math.abs(pointerY - ringY) > 0.2
+    ) {
+      animationFrame = requestAnimationFrame(animateCursorTrail);
+    } else {
+      animationFrame = 0;
+    }
+  };
+
   window.addEventListener(
     "pointermove",
     (event) => {
-      glow.style.left = `${event.clientX}px`;
-      glow.style.top = `${event.clientY}px`;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      cursorTrail.classList.add("is-visible");
+      document.documentElement.classList.toggle(
+        "cursor-over-control",
+        Boolean(event.target.closest("a, button, input, textarea, select")),
+      );
+      if (!animationFrame) animationFrame = requestAnimationFrame(animateCursorTrail);
     },
     { passive: true },
   );
+  window.addEventListener("blur", () => {
+    cursorTrail.classList.remove("is-visible");
+    document.documentElement.classList.remove("cursor-over-control");
+  });
 }
