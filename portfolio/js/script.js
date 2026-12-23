@@ -19,12 +19,16 @@ if (portraitImage && portraitFrame && !prefersReducedMotion && window.gsap) {
   rim.className = "portrait-rim";
   rim.setAttribute("aria-hidden", "true");
   orbit.append(rim);
+  const halo = document.createElement("span");
+  halo.className = "portrait-halo";
+  halo.setAttribute("aria-hidden", "true");
+  orbit.prepend(halo);
   // Each corner expands and contracts independently; the full cycle is seamless.
   const morph = { phase: 0 };
   const renderPortraitShape = () => {
     const radius = (offset, frequency) =>
-      `${(50 + 10 * Math.sin(morph.phase * frequency + offset) +
-        2 * Math.sin(morph.phase * 3 - offset)).toFixed(3)}%`;
+      `${(50 + 12 * Math.sin(morph.phase * frequency + offset) +
+        1.5 * Math.sin(morph.phase * 3 - offset)).toFixed(3)}%`;
     const horizontal = [0, 2.1, 4.2, 1.3].map((offset, index) =>
       radius(offset, index % 2 === 0 ? 1 : 2),
     );
@@ -39,53 +43,36 @@ if (portraitImage && portraitFrame && !prefersReducedMotion && window.gsap) {
   renderPortraitShape();
   const portraitMotion = gsap.to(morph, {
     phase: Math.PI * 2,
-    duration: 28,
+    duration: 14,
     ease: "none",
     repeat: -1,
     paused: true,
     onUpdate: renderPortraitShape,
   });
   const entrance = gsap.timeline({ paused: true })
-    .fromTo(portraitImage, { "--portrait-scale": 1.14 }, {
-      "--portrait-scale": 1.05, duration: 1.6, ease: "power3.out",
+    .fromTo(portraitImage, { "--portrait-scale": 1.06 }, {
+      "--portrait-scale": 1.015, duration: 1.8, ease: "power3.out",
     })
     .fromTo(rim, { opacity: 0, scale: 0.97 }, {
       opacity: 1, scale: 1, duration: 1.2, ease: "power2.out",
     }, 0.25)
     .to(portraitImage, {
-      "--portrait-scale": 1.075, duration: 7, ease: "sine.inOut", repeat: -1, yoyo: true,
+      "--portrait-scale": 1.055, duration: 4.5, ease: "sine.inOut", repeat: -1, yoyo: true,
     });
   const rimMotion = gsap.fromTo(rim, { "--rim-angle": "0deg" }, {
-    "--rim-angle": "360deg", duration: 16, ease: "none", repeat: -1, paused: true,
+    "--rim-angle": "360deg", duration: 10, ease: "none", repeat: -1, paused: true,
+  });
+  const haloMotion = gsap.fromTo(halo, { opacity: 0.22, scale: 0.98 }, {
+    opacity: 0.5, scale: 1.045, duration: 3.8,
+    ease: "sine.inOut", repeat: -1, yoyo: true, paused: true,
   });
   if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
     portraitFrame.addEventListener("pointerenter", () => {
       gsap.to(rimMotion, { timeScale: 1.65, duration: 0.65, overwrite: "auto" });
     });
-    // Stay inside the extra image margin, including on small displays.
-    portraitFrame.addEventListener("pointermove", (event) => {
-      if (event.pointerType === "touch") return;
-      const bounds = portraitFrame.getBoundingClientRect();
-      const range = Math.min(4, bounds.width * 0.01);
-      const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
-      const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
-      gsap.to(portraitImage, {
-        "--portrait-x": `${x * range}px`,
-        "--portrait-y": `${y * range}px`,
-        duration: 0.8,
-        ease: "power3.out",
-        overwrite: "auto",
-      });
-    }, { passive: true });
+    // Keep the portrait centered; hovering only changes the light's speed.
     portraitFrame.addEventListener("pointerleave", () => {
       gsap.to(rimMotion, { timeScale: 1, duration: 1, overwrite: "auto" });
-      gsap.to(portraitImage, {
-        "--portrait-x": "0px",
-        "--portrait-y": "0px",
-        duration: 1.2,
-        ease: "power3.out",
-        overwrite: "auto",
-      });
     });
   }
   let portraitVisible = false;
@@ -93,12 +80,22 @@ if (portraitImage && portraitFrame && !prefersReducedMotion && window.gsap) {
     portraitMotion.paused(!portraitVisible || document.hidden);
     entrance.paused(!portraitVisible || document.hidden);
     rimMotion.paused(!portraitVisible || document.hidden);
+    haloMotion.paused(!portraitVisible || document.hidden);
   };
   new IntersectionObserver(([entry]) => {
     portraitVisible = entry.isIntersecting;
     updatePortraitMotion();
   }).observe(portraitFrame);
   document.addEventListener("visibilitychange", updatePortraitMotion);
+  const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  motionPreference.addEventListener("change", (event) => {
+    if (!event.matches) return;
+    [portraitMotion, entrance, rimMotion, haloMotion].forEach((motion) => motion.kill());
+    orbit.style.removeProperty("--portrait-shape");
+    portraitImage.style.removeProperty("--portrait-scale");
+    rim.remove();
+    halo.remove();
+  });
 }
 
 const sunIconSvg =
@@ -347,6 +344,11 @@ const translations = {
     "Mobile app and website for managing a medical school. Professors can create assignments and announcements, while students can submit coursework and access educational resources. This project streamlines communication between faculty and students and improves academic organization.",
   "Flow — Gestion d'équipe": "Flow — Team Management",
   "Orbit — Landing page": "Orbit — Landing Page",
+  "Introduction aux fondamentaux du code et du développement full-stack, par Microsoft sur Coursera.":
+    "Introduction to coding and full-stack development fundamentals, by Microsoft on Coursera.",
+  "Certificat Foundations of Coding Full-Stack": "Foundations of Coding Full-Stack Certificate",
+  "Vérifier la certification Foundations of Coding Full-Stack": "Verify Foundations of Coding Full-Stack certification",
+  "Voir le certificat Foundations of Coding Full-Stack": "View Foundations of Coding Full-Stack certificate",
   "Approfondissement de React : composants avancés, hooks personnalisés, gestion d’état et tests d’interfaces.":
     "Deep dive into React: advanced components, custom hooks, state management and UI testing.",
   "Expertise en IA générative sur OCI : modèles fondamentaux, LLM, prompt engineering et intégration cloud.":

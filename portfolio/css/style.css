@@ -7490,7 +7490,7 @@ textarea {
   display: none;
 }
 .profile-orbit .profile-photo img {
-  transform: translate(var(--portrait-x, 0px), var(--portrait-y, 0px)) scale(var(--portrait-scale, 1)) !important;
+  transform: scale(var(--portrait-scale, 1)) !important;
   transform-origin: center;
 }
 .profile-orbit .profile-photo {
@@ -7516,11 +7516,24 @@ textarea {
   inset: -3px;
   z-index: 6;
   pointer-events: none;
-  padding: 1.5px;
+  padding: 2px;
   border-radius: var(--portrait-shape, 50%);
-  background: conic-gradient(from var(--rim-angle, 0deg), transparent 8%, var(--accent) 23%, transparent 37%, transparent 62%, var(--accent-soft) 78%, transparent 94%);
+  background: conic-gradient(from var(--rim-angle, 0deg), transparent 5%, var(--accent) 20%, #e0fcff 23%, transparent 35%, transparent 57%, var(--accent) 73%, transparent 88%);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
+}
+.profile-orbit .portrait-halo {
+  position: absolute;
+  inset: -10px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--portrait-shape, 50%);
+  background: conic-gradient(from 35deg, var(--accent), transparent 30%, var(--accent) 55%, transparent 80%, var(--accent));
+  filter: blur(22px);
+  opacity: 0.22;
+}
+[data-theme="light"] .profile-orbit .portrait-halo {
+  filter: blur(28px);
 }
 @supports not (mask-composite: exclude) {
   .profile-orbit .portrait-rim { display: none; }
